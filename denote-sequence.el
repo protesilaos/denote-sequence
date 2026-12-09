@@ -1489,11 +1489,14 @@ the target sequence."
                       (denote-rename-file file 'keep-current 'keep-current sequence 'keep-current 'keep-current))))
     (funcall rename-fn current-file new-sequence)
     (when descendants
-      (dolist (child descendants)
-        (let* ((child-sequence (denote-retrieve-filename-signature child))
-               (child-sequence-suffix (string-remove-prefix root-sequence child-sequence))
-               (new-child-sequence (concat new-sequence child-sequence-suffix)))
-          (funcall rename-fn child new-child-sequence))))))
+      (let ((scheme (cdr (denote-sequence-and-scheme-p new-sequence)))
+            (root-depth (denote-sequence-depth root-sequence))
+            (new-parts (denote-sequence-split (denote-sequence-make-conversion new-sequence 'numeric))))
+        (dolist (child descendants)
+          (let* ((child-sequence (denote-sequence-make-conversion (denote-retrieve-filename-signature child) 'numeric))
+                 (child-parts (nthcdr root-depth (denote-sequence-split child-sequence)))
+                 (new-child-sequence (denote-sequence-join (append new-parts child-parts) 'numeric)))
+            (funcall rename-fn child (denote-sequence-make-conversion new-child-sequence scheme))))))))
 
 (defun denote-sequence-reparent-recursive (current-file file-with-sequence)
   "Re-parent CURRENT-FILE and all its descendants to FILE-WITH-SEQUENCE.
