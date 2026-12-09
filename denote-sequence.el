@@ -850,6 +850,8 @@ return value of `denote-sequence-get-all-sequences'."
                      ('alphanumeric-delimited #'denote-sequence-alphanumeric-delimited-p))))
     (seq-filter predicate sequences)))
 
+(make-obsolete 'denote-sequence--get-prefix-for-siblings 'denote-sequence-infer-parent "0.4.0")
+
 (defun denote-sequence--get-new-child (sequence &optional sequences)
   "Return a new child of SEQUENCE.
 Optional SEQUENCES has the same meaning as that specified in the
