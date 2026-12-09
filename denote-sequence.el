@@ -502,20 +502,30 @@ Also see `denote-sequence-increment-partial'."
 For example, 1=2=1 and 1b1 are three levels of depth."
   (length (denote-sequence-split sequence)))
 
-(defun denote-sequence--children-implied-p (sequence)
+(define-obsolete-function-alias
+  'denote-sequence--children-implied-p
+  'denote-sequence-children-implied-p
+  "0.4.0")
+
+(defun denote-sequence-children-implied-p (sequence)
   "Return non-nil if SEQUENCE implies children.
 This does not actually check if there are children in the variable
 `denote-directory', but only that SEQUENCE is greater than 1."
   (> (denote-sequence-depth sequence) 1))
 
-(defun denote-sequence--infer-parent (sequence)
+(define-obsolete-function-alias
+  'denote-sequence--infer-parent
+  'denote-sequence-infer-parent
+  "0.4.0")
+
+(defun denote-sequence-infer-parent (sequence)
   "Return implied parent of SEQUENCE, else nil.
 Produce an error if SEQUENCE does not conform with `denote-sequence-p'.
 The implied check here has the same meaning as described in
-`denote-sequence--children-implied-p'."
+`denote-sequence-children-implied-p'."
   (pcase-let* ((`(,sequence . ,scheme) (denote-sequence-and-scheme-p sequence)))
     (when (and (denote-sequence-with-error-p sequence)
-               (denote-sequence--children-implied-p sequence))
+               (denote-sequence-children-implied-p sequence))
       (let ((strings (thread-last
                        (denote-sequence-split sequence)
                        (butlast))))
@@ -722,7 +732,7 @@ With optional SEQUENCES operate on those, else use the return value of
   "Create a new SEQUENCE with padded spaces for TYPE.
 TYPE is a symbol among `denote-sequence-types'.  The special TYPE `all'
 means to pad the full length of the sequence."
-  (let* ((sequence-separator-p (denote-sequence--children-implied-p sequence))
+  (let* ((sequence-separator-p (denote-sequence-children-implied-p sequence))
          (split (denote-sequence-split sequence))
          (s (cond
              ((eq type 'all) split)
@@ -854,7 +864,7 @@ function `denote-sequence-get-all-sequences-with-prefix'."
                                    (t all-unfiltered)))
                   (all (denote-sequence-filter-scheme all-schemeless))
                   (largest (denote-sequence--get-largest all 'child)))
-            (if (denote-sequence--children-implied-p largest)
+            (if (denote-sequence-children-implied-p largest)
                 (pcase-let* ((`(,largest . ,scheme) (denote-sequence-and-scheme-p largest))
                              (components (denote-sequence-split largest))
                              (butlast (butlast components))
@@ -869,21 +879,15 @@ function `denote-sequence-get-all-sequences-with-prefix'."
           (denote-sequence-join (append (denote-sequence-split sequence) (list start-child)) denote-sequence-scheme)))
     (error "Cannot find sequences given sequence `%s' using scheme `%s'" sequence denote-sequence-scheme)))
 
-(defun denote-sequence--get-prefix-for-siblings (sequence)
-  "Get the prefix of SEQUENCE such that it is possible to find its siblings."
-  (pcase-let ((`(,sequence . ,scheme) (denote-sequence-and-scheme-p sequence)))
-    (when (denote-sequence--children-implied-p sequence)
-      (denote-sequence-join (butlast (denote-sequence-split sequence)) scheme))))
-
 (defun denote-sequence--get-new-sibling (sequence &optional sequences)
   "Return a new sibling of SEQUENCE.
 Optional SEQUENCES has the same meaning as that specified in the
 function `denote-sequence-get-all-sequences-with-prefix'."
-  (let* ((children-p (denote-sequence--children-implied-p sequence)))
+  (let* ((children-p (denote-sequence-children-implied-p sequence)))
     (if-let* ((depth (denote-sequence-depth sequence))
               (all-unfiltered (if children-p
                                   (denote-sequence-get-all-sequences-with-prefix
-                                   (denote-sequence--get-prefix-for-siblings sequence)
+                                   (denote-sequence-infer-parent sequence)
                                    sequences)
                                 (denote-sequence-get-all-sequences)))
               (all-schemeless (denote-sequence-get-all-sequences-with-max-depth depth all-unfiltered))
@@ -920,8 +924,7 @@ return value of `denote-sequence-get-all-sequences'."
 With optional FILES consider only those, otherwise operate on all files
 returned by `denote-sequence-get-all-files'."
   (let* ((depth (denote-sequence-depth sequence))
-         (scheme (cdr (denote-sequence-and-scheme-p sequence)))
-         (components (denote-sequence-split sequence))
+         (parent (denote-sequence-infer-parent sequence))
          (filter-common (lambda (comparison prefix)
                           (seq-filter
                            (lambda (file)
@@ -931,24 +934,23 @@ returned by `denote-sequence-get-all-files'."
                              (denote-sequence-get-all-files files))))))
     (pcase type
       ('all-parents
-       (let ((butlast (butlast components))
-             (found-files (denote-sequence-get-all-files files))
+       (let ((likely-parent parent)
              (likely-parents nil))
-         (while (>= (length butlast) 1)
-           (push (denote-sequence-join butlast scheme) likely-parents)
-           (setq butlast (butlast butlast)))
+         (while likely-parent
+           (push likely-parent likely-parents)
+           (setq likely-parent (denote-sequence-infer-parent likely-parent)))
          (seq-filter
           (lambda (file)
             (member (denote-retrieve-filename-signature file) likely-parents))
-          found-files)))
+          (denote-sequence-get-all-files files))))
       ('parent
-       (let ((butlast (denote-sequence-join (butlast components) scheme)))
+       (when parent
          (seq-find
           (lambda (file)
-            (string= (denote-retrieve-filename-signature file) butlast))
+            (string= (denote-retrieve-filename-signature file) parent))
           (denote-sequence-get-all-files files))))
       ('siblings
-       (when-let* ((siblings (funcall filter-common '= (denote-sequence-join (butlast components) scheme)))
+       (when-let* ((siblings (funcall filter-common '= parent))
                    (current-path (denote-sequence-get-path sequence)))
          (delete current-path siblings)))
       ('all-children
